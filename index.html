@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>숲 속 네컷 사진관</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Gaegu', cursive;
+            background-color: #f7f9f7;
+            background-image: url('https://www.transparenttextures.com/patterns/leaf.png');
+            overflow-x: hidden;
+        }
+        /* 실시간 화면용 프레임 디자인 (이미지 예시 반영) */
+        .forest-frame {
+            background-color: #ffffff;
+            border: 10px solid #3d5a35; /* 예시 이미지의 짙은 초록 테두리 */
+            box-shadow: 0 20px 50px rgba(0,0,0,0.15);
+            width: 280px; /* 슬림한 세로형 */
+            margin: 0 auto;
+            padding: 30px 15px 40px 15px; /* 상하좌우 여백 */
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .slot {
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            background-color: #efefef;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #aaa;
+            font-size: 1.5rem;
+        }
+        .slot img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .frame-footer {
+            margin-top: 20px;
+            text-align: center;
+            border-top: 1px solid #d1fae5;
+            padding-top: 15px;
+        }
+        .wood-button {
+            background: linear-gradient(145deg, #7a4d23, #4d3318);
+            box-shadow: 0 6px 0 #2d1e0e;
+            transition: all 0.1s;
+        }
+        .wood-button:active {
+            transform: translateY(3px);
+            box-shadow: 0 3px 0 #2d1e0e;
+        }
+        #countdown {
+            text-shadow: 0 0 40px rgba(0,0,0,0.9);
+            font-size: 14rem;
+            z-index: 100;
+        }
+        .last-seconds { color: #ff4d4d; animation: pulse 0.5s infinite; }
+        @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+        .flash-effect { animation: flash 0.4s ease-out; }
+        @keyframes flash { 0% { background-color: white; opacity: 1; } 100% { background-color: transparent; opacity: 0; } }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center py-8 px-4">
+
+    <div class="text-center mb-8">
+        <h1 class="text-5xl font-bold text-green-900 mb-2">🌿 숲 속 네컷 사진관 🌿</h1>
+        <p class="text-xl text-green-700 italic">"오늘의 소중한 순간을 기록해요"</p>
+    </div>
+
+    <div class="w-full max-w-6xl flex flex-col lg:flex-row items-center lg:items-start justify-center gap-12">
+        
+        <!-- 왼쪽: 카메라 영역 -->
+        <div class="w-full lg:w-2/3 flex flex-col items-center">
+            <div class="relative w-full aspect-video bg-stone-900 rounded-[2.5rem] overflow-hidden shadow-2xl border-4 border-white">
+                <video id="video" autoplay playsinline muted class="w-full h-full object-cover" style="transform: scaleX(-1);"></video>
+                <div id="countdown" class="absolute inset-0 flex items-center justify-center text-white font-bold hidden">10</div>
+                <div id="flash" class="absolute inset-0 pointer-events-none z-50"></div>
+            </div>
+            
+            <div class="mt-8 w-full max-w-md flex flex-col gap-4">
+                <button id="startBtn" class="wood-button py-5 text-3xl text-white rounded-3xl font-bold tracking-tight">
+                    📸 촬영 시작 (10초 간격)
+                </button>
+                <p class="text-center text-green-800 font-bold bg-green-100 py-2 rounded-full">
+                    💡 10초마다 총 4장이 촬영됩니다!
+                </p>
+            </div>
+        </div>
+
+        <!-- 오른쪽: 결과물 영역 -->
+        <div class="flex flex-col items-center">
+            <div id="captureFrame" class="forest-frame">
+                <div class="slot" id="slot0">1</div>
+                <div class="slot" id="slot1">2</div>
+                <div class="slot" id="slot2">3</div>
+                <div class="slot" id="slot3">4</div>
+                
+                <div class="frame-footer">
+                    <h2 class="text-green-900 text-4xl font-bold mb-1">숲 속 사진관</h2>
+                    <p id="displayDate" class="text-green-700 text-xl tracking-widest font-bold">202X. XX. XX</p>
+                </div>
+            </div>
+
+            <div class="mt-8 flex flex-col gap-3 w-full">
+                <button id="downloadBtn" class="hidden bg-green-700 hover:bg-green-800 py-4 px-10 text-2xl text-white rounded-full font-bold shadow-xl animate-bounce">
+                    💾 사진 저장하기
+                </button>
+                <button id="resetBtn" class="hidden text-stone-500 font-bold hover:underline">다시 찍기</button>
+            </div>
+        </div>
+    </div>
+
+    <canvas id="canvas" class="hidden"></canvas>
+
+    <script>
+        const video = document.getElementById('video');
+        const startBtn = document.getElementById('startBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const countdownEl = document.getElementById('countdown');
+        const flashEl = document.getElementById('flash');
+        const displayDate = document.getElementById('displayDate');
+        const slots = [
+            document.getElementById('slot0'),
+            document.getElementById('slot1'),
+            document.getElementById('slot2'),
+            document.getElementById('slot3')
+        ];
+        
+        let photos = [];
+        let isCapturing = false;
+
+        // 실시간 날짜 업데이트 함수
+        function updateDate() {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            return `${year}. ${month}. ${day}`;
+        }
+
+        // 페이지 로드 시 현재 날짜 표시
+        displayDate.innerText = updateDate();
+
+        async function initCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 } });
+                video.srcObject = stream;
+            } catch (err) {
+                alert("카메라를 사용할 수 없습니다.");
+            }
+        }
+
+        function captureImage(index) {
+            const tempCanvas = document.createElement('canvas');
+            // 4:3 비율로 캡처
+            tempCanvas.width = 800;
+            tempCanvas.height = 600;
+            const tCtx = tempCanvas.getContext('2d');
+            
+            tCtx.translate(tempCanvas.width, 0);
+            tCtx.scale(-1, 1);
+            
+            const sW = video.videoWidth;
+            const sH = video.videoHeight;
+            const targetRatio = 4/3;
+            let dW, dH, oX, oY;
+
+            if (sW / sH > targetRatio) {
+                dH = sH; dW = sH * targetRatio;
+                oX = (sW - dW) / 2; oY = 0;
+            } else {
+                dW = sW; dH = sW / targetRatio;
+                oX = 0; oY = (sH - dH) / 2;
+            }
+
+            tCtx.drawImage(video, oX, oY, dW, dH, 0, 0, 800, 600);
+            const data = tempCanvas.toDataURL('image/png');
+            photos[index] = data;
+            slots[index].innerHTML = `<img src="${data}" class="fade-in">`;
+            
+            flashEl.classList.remove('flash-effect');
+            void flashEl.offsetWidth; 
+            flashEl.classList.add('flash-effect');
+        }
+
+        async function startSession() {
+            if (isCapturing) return;
+            isCapturing = true;
+            photos = [];
+            
+            // 촬영 시작 시 날짜 최종 갱신
+            const currentDate = updateDate();
+            displayDate.innerText = currentDate;
+
+            startBtn.disabled = true;
+            startBtn.innerText = "촬영 중...";
+            resetBtn.classList.add('hidden');
+            downloadBtn.classList.add('hidden');
+
+            for (let i = 0; i < 4; i++) {
+                countdownEl.classList.remove('hidden');
+                for (let count = 10; count > 0; count--) {
+                    countdownEl.innerText = count;
+                    if (count <= 3) countdownEl.classList.add('last-seconds');
+                    else countdownEl.classList.remove('last-seconds');
+                    await new Promise(r => setTimeout(r, 1000));
+                }
+                countdownEl.innerText = "📸";
+                captureImage(i);
+                await new Promise(r => setTimeout(r, 800));
+                countdownEl.classList.add('hidden');
+                slots[i].scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+
+            isCapturing = false;
+            startBtn.disabled = false;
+            startBtn.innerText = "촬영 완료! 🌲";
+            downloadBtn.classList.remove('hidden');
+            resetBtn.classList.remove('hidden');
+        }
+
+        function savePhoto() {
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            const w = 1000;
+            const h = 3000; // 슬림한 인생네컷 비율
+            const sidePad = 60;
+            const topPad = 80;
+            const gap = 50;
+            const photoW = w - (sidePad * 2);
+            const photoH = (photoW * 3) / 4;
+
+            canvas.width = w;
+            canvas.height = h;
+
+            // 테두리 및 배경
+            ctx.fillStyle = '#3d5a35';
+            ctx.fillRect(0, 0, w, h);
+            ctx.fillStyle = 'white';
+            ctx.fillRect(15, 15, w - 30, h - 30);
+
+            let loaded = 0;
+            photos.forEach((src, i) => {
+                const img = new Image();
+                img.onload = () => {
+                    const y = topPad + i * (photoH + gap);
+                    ctx.drawImage(img, sidePad, y, photoW, photoH);
+                    loaded++;
+                    if (loaded === 4) {
+                        ctx.fillStyle = '#3d5a35';
+                        ctx.textAlign = 'center';
+                        ctx.font = 'bold 100px Gaegu';
+                        ctx.fillText("숲 속 사진관", w / 2, h - 300);
+                        ctx.font = '60px Gaegu';
+                        ctx.fillText(displayDate.innerText, w / 2, h - 180);
+
+                        const link = document.createElement('a');
+                        link.download = `숲속네컷_${Date.now()}.png`;
+                        link.href = canvas.toDataURL('image/png', 1.0);
+                        link.click();
+                    }
+                };
+                img.src = src;
+            });
+        }
+
+        startBtn.addEventListener('click', startSession);
+        downloadBtn.addEventListener('click', savePhoto);
+        resetBtn.addEventListener('click', () => {
+            slots.forEach((s, i) => s.innerHTML = i + 1);
+            startBtn.innerText = "📸 촬영 시작 (10초 간격)";
+            downloadBtn.classList.add('hidden');
+            resetBtn.classList.add('hidden');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+
+        window.onload = initCamera;
+    </script>
+</body>
+</html>
